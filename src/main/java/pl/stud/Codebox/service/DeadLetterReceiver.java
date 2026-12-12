@@ -21,14 +21,14 @@ public class DeadLetterReceiver {
     @Transactional
     @RabbitListener(queues = "submissions.java.dlq")
     public void receive(SubmissionMessage message) {
-        submissionRepository.findById(message.submissionId()).ifPresentOrElse(sub
-                -> { if(sub.getStatus() == SubmissionStatus.PENDING || sub.getStatus() == SubmissionStatus.RUNNING) {
-                                sub.setStatus(SubmissionStatus.INTERNAL_ERROR);
-                                sub.setFinishedAt(Instant.now());
-                        }
-                    }, () -> log.warn("Submission {} not found", message.submissionId()));
+        var sub = submissionRepository.findById(message.submissionId()).orElse(null);
+        if(sub == null) {
+            log.warn("Submission {} not found", message.submissionId());
+            return;
+        }
+        if (sub.getStatus() == SubmissionStatus.PENDING || sub.getStatus() == SubmissionStatus.RUNNING) {
+            sub.setStatus(SubmissionStatus.INTERNAL_ERROR);
+            sub.setFinishedAt(Instant.now());
+        }
     }
-
-
-
 }
