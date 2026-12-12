@@ -28,6 +28,12 @@ public class AuthHelpers {
 
     private static final String PASSWORD = "Password123!";
 
+
+    public User createUser() throws Exception {
+        String username = signUp();
+        return userRepository.findByUsername(username).orElseThrow();
+    }
+
     public String userToken() throws Exception {
         String username = signUp();
         return login(username, PASSWORD);
