@@ -12,7 +12,10 @@ import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
 import pl.stud.Codebox.helpers.AuthHelpers;
 import pl.stud.Codebox.helpers.ProblemHelpers;
+import pl.stud.Codebox.helpers.SubmissionHelpers;
+import pl.stud.Codebox.repository.ProblemRepository;
 import pl.stud.Codebox.repository.UserRepository;
+import pl.stud.Codebox.repository.SubmissionRepository;
 import tools.jackson.databind.ObjectMapper;
 
 
@@ -37,14 +40,18 @@ public abstract class AbstractIntegrationTest {
     @Autowired protected MockMvc mvc;
     @Autowired protected ObjectMapper json;
     @Autowired protected UserRepository userRepository;
+    @Autowired protected SubmissionRepository submissionRepository;
+    @Autowired protected ProblemRepository problemRepository;
 
     protected AuthHelpers auth;
     protected ProblemHelpers problems;
+    protected SubmissionHelpers submissions;
 
     @BeforeEach
     void initHelpers() {
         auth = new AuthHelpers(mvc, json, userRepository);
         problems = new ProblemHelpers(mvc, json);
+        submissions = new SubmissionHelpers(submissionRepository, problemRepository, problems, auth);
     }
 
 
