@@ -6,44 +6,28 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import pl.stud.Codebox.config.RabbitConfig;
-import pl.stud.Codebox.dto.ProblemResponse;
 import pl.stud.Codebox.dto.SubmissionMessage;
-import pl.stud.Codebox.models.*;
-import pl.stud.Codebox.repository.ProblemRepository;
-import pl.stud.Codebox.repository.SubmissionRepository;
+import pl.stud.Codebox.models.Language;
+import pl.stud.Codebox.models.Submission;
+import pl.stud.Codebox.models.SubmissionStatus;
+import pl.stud.Codebox.service.DeadLetterReceiver;
 
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 
 public class DeadLetterTest  extends AbstractIntegrationTest {
 
     @Autowired RabbitTemplate rabbitTemplate;
-    @Autowired SubmissionRepository submissionRepository;
-    @Autowired ProblemRepository problemRepository;
+    @Autowired DeadLetterReceiver deadLetterReceiver;
 
-    private static final String A_PLUS_B = """
-        import java.util.*;
-        public class Main { public static void main(String[] a) {
-            Scanner s = new Scanner(System.in);
-            while (s.hasNextLong()) System.out.println(s.nextLong() + s.nextLong());
-        } }
-        """;
 
 
     @Test
     void deadLetterSubmissionIsMarkedInternalError() throws Exception {
-        User user = auth.createUser();
-        String admin = auth.adminToken();
-        ProblemResponse response = problems.createProblem(admin, 2000, 256);
-        Problem problem = problemRepository.findBySlug(response.slug()).orElseThrow();
-        Submission s = submissionRepository.save(Submission.builder()
-                .user(user)
-                .problem(problem)
-                .language(Language.JAVA)
-                .code(A_PLUS_B)
-                .build());
+        Submission s = submissions.saveSubmission();
         long id = s.getId();
 
         rabbitTemplate.convertAndSend(RabbitConfig.DLX_NAME, Language.JAVA.toString().toLowerCase(), new SubmissionMessage(id));
@@ -57,18 +41,7 @@ public class DeadLetterTest  extends AbstractIntegrationTest {
     @ParameterizedTest
     @EnumSource(value = SubmissionStatus.class, names = {"SUCCESS", "FAILED", "COMPILE_ERROR", "INTERNAL_ERROR"})
     void finishedSubmissionIsNotOverWritten(SubmissionStatus status) throws Exception {
-
-        User user = auth.createUser();
-        String admin = auth.adminToken();
-        ProblemResponse response = problems.createProblem(admin, 2000, 256);
-        Problem problem = problemRepository.findBySlug(response.slug()).orElseThrow();
-        Submission s = submissionRepository.save(Submission.builder()
-                .user(user)
-                .status(status)
-                .problem(problem)
-                .language(Language.JAVA)
-                .code(A_PLUS_B)
-                .build());
+        Submission s = submissions.saveSubmission(status);
         long id = s.getId();
 
         rabbitTemplate.convertAndSend(RabbitConfig.DLX_NAME, Language.JAVA.toString().toLowerCase(), new SubmissionMessage(id));
@@ -77,6 +50,14 @@ public class DeadLetterTest  extends AbstractIntegrationTest {
             assertThat(submissionRepository.findById(id).orElseThrow()
                     .getStatus()).isEqualTo(status);
         });
-
     }
+
+    @Test
+    void missingSubmissionIsIgnored() {
+        assertThatCode(() -> deadLetterReceiver.receive(new SubmissionMessage(-128L)))
+                .doesNotThrowAnyException();
+    }
+
+
+
 }
